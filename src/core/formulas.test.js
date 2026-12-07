@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { shiftFormulaRows } from './formulas.js';
+import { shiftFormulaRows, rewriteFormulaRows } from './formulas.js';
 
 const affected = new Set(['emp a', 'ref']);
 const shift = (f, own = 'Emp A') => shiftFormulaRows(f, { at: 10, count: 3, ownSheet: own, affected });
@@ -26,5 +26,28 @@ describe('shiftFormulaRows', () => {
   it('ignores function names, strings and numbers', () => {
     expect(shift('LOG10(B12)&"A12"')).toBe('LOG10(B15)&"A12"');
     expect(shift('1E10+B12')).toBe('1E10+B15');
+  });
+});
+
+describe('rewriteFormulaRows (reorder)', () => {
+  // Rows 2-5 move to 6-9, rows 6-9 move to 2-5 (two blocks swapped).
+  const mapRow = (r) => (r >= 2 && r <= 5 ? r + 4 : r >= 6 && r <= 9 ? r - 4 : r);
+  const block = (r) => (r >= 2 && r <= 5 ? 'a' : r >= 6 && r <= 9 ? 'b' : null);
+  const mapRange = (a, b) => (block(a) && block(a) === block(b) ? [mapRow(a), mapRow(b)] : null);
+  const go = (f, own = 'Emp A') => rewriteFormulaRows(f, { ownSheet: own, affected, mapRow, mapRange });
+
+  it('moves single cells with their block', () => {
+    expect(go('B3/B7+B12')).toBe('B7/B3+B12');
+    expect(go("'Emp A'!$C$8")).toBe("'Emp A'!$C$4");
+  });
+  it('moves a range inside one block', () => {
+    expect(go('SUM(B2:B5)')).toBe('SUM(B6:B9)');
+  });
+  it('leaves a range across blocks as it is', () => {
+    expect(go('SUM(B2:B9)')).toBe('SUM(B2:B9)');
+    expect(go('SUM(B4:B7)')).toBe('SUM(B4:B7)');
+  });
+  it('ignores sheets that did not move', () => {
+    expect(go('B3', 'Other')).toBe('B3');
   });
 });

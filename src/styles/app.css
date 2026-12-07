@@ -1411,3 +1411,80 @@ textarea {
     transition: none !important;
   }
 }
+
+/* ───────────── Reordering processes ───────────── */
+.group__bar {
+  display: flex;
+  align-items: center;
+}
+.group__bar .group__head {
+  flex: 1;
+  min-width: 0;
+}
+.grip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  align-self: stretch;
+  color: var(--muted);
+  cursor: grab;
+  flex: none;
+}
+.grip:hover {
+  color: var(--text);
+}
+.group__bar .grip {
+  margin-left: 4px;
+}
+.order-ctrl {
+  display: inline-flex;
+  gap: 2px;
+  padding-right: 6px;
+  flex: none;
+}
+.order-item {
+  position: relative;
+  border-radius: 12px;
+}
+.order-item[draggable='true'] {
+  cursor: grab;
+}
+.order-item.is-dragging {
+  opacity: 0.45;
+}
+.order-item.drop-before::before,
+.order-item.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  z-index: 2;
+}
+.order-item.drop-before::before {
+  top: -12px;
+}
+.order-item.drop-after::after {
+  bottom: -12px;
+}
+.order-item > .pending {
+  margin: 3px 0;
+}
+.pending .grip {
+  margin-left: -4px;
+}
+.hint--quiet {
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+@media (max-width: 720px) {
+  .grip {
+    display: none;
+  }
+  .order-ctrl {
+    padding-right: 2px;
+  }
+}

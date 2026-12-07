@@ -7,6 +7,7 @@ import ProcessesTab from './components/ProcessesTab.jsx';
 import EmployeesTab from './components/EmployeesTab.jsx';
 import { ApplyBar, LogPanel, ResultCard } from './components/RunPanel.jsx';
 import { downloadBuffer, readFile, runTask, storage, updatedFileName } from './lib/excelWorker.js';
+import { isCustomOrder, movedBlocks, orderForApply, syncOrder } from './lib/order.js';
 
 let uidSeq = 0;
 
@@ -21,6 +22,7 @@ export default function App() {
 
   const [inserts, setInserts] = useState([]);
   const [employees, setEmployees] = useState([]);
+  const [order, setOrder] = useState(null); // null = order as in the file
 
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState([]);
@@ -37,7 +39,11 @@ export default function App() {
 
   const addLog = useCallback((message, level = 'info') => setLog((l) => [...l, { message, level, time: now() }]), []);
 
-  const pendingCount = inserts.length + employees.length;
+  const layout = stats?.analysis.layout;
+  const orderIds = useMemo(() => (layout ? syncOrder(order, layout, inserts) : []), [order, layout, inserts]);
+  const customOrder = layout ? isCustomOrder(orderIds, layout, inserts) : false;
+  const moved = useMemo(() => (customOrder ? movedBlocks(orderIds, layout) : new Set()), [customOrder, orderIds, layout]);
+  const pendingCount = inserts.length + employees.length + (customOrder ? 1 : 0);
 
   useEffect(() => {
     const warn = (e) => {
@@ -63,6 +69,7 @@ export default function App() {
       setStats({ fileName: file.name, size: buffer.byteLength, version: 1, analysis });
       setInserts([]);
       setEmployees([]);
+      setOrder(null);
       setResult(null);
       addLog(`Loaded “${file.name}”: ${analysis.employees.length} employees, ${analysis.layout.groups.length} groups`, 'success');
     } catch (err) {
@@ -91,6 +98,7 @@ export default function App() {
     const changes = {
       inserts: inserts.map(({ at, labels, color }) => ({ at, labels, color })),
       employees: employees.map(({ id, name }) => ({ id, name })),
+      order: orderForApply(orderIds, layout, inserts),
     };
     const copy = fileBytes.current.slice(0);
     try {
@@ -101,6 +109,7 @@ export default function App() {
       setStats((s) => ({ ...s, size: out.buffer.byteLength, version: s.version + 1, analysis: out.analysis }));
       setInserts([]);
       setEmployees([]);
+      setOrder(null);
       setResult({ summary: out.summary, fileName });
       addLog(`Saved “${fileName}”`, 'success');
     } catch (err) {
@@ -115,18 +124,19 @@ export default function App() {
     if (!window.confirm('Discard all pending changes?')) return;
     setInserts([]);
     setEmployees([]);
+    setOrder(null);
   };
 
-  const counts = { inserts: inserts.length, employees: employees.length };
+  const counts = { inserts: inserts.length, employees: employees.length, moves: moved.size };
   const lastMessage = log[log.length - 1]?.message;
   const targetCount = stats?.analysis.targetCount ?? 0;
 
   const tabs = useMemo(
     () => [
-      { id: 'processes', label: 'Processes', icon: 'layers', count: inserts.length },
+      { id: 'processes', label: 'Processes', icon: 'layers', count: inserts.length + (customOrder ? 1 : 0) },
       { id: 'employees', label: 'Employees', icon: 'users', count: employees.length },
     ],
-    [inserts.length, employees.length],
+    [inserts.length, employees.length, customOrder],
   );
 
   return (
@@ -203,6 +213,11 @@ export default function App() {
                 <ProcessesTab
                   layout={stats.analysis.layout}
                   inserts={inserts}
+                  order={orderIds}
+                  moved={moved}
+                  custom={customOrder}
+                  onMove={setOrder}
+                  onResetOrder={() => setOrder(null)}
                   targetCount={targetCount}
                   onSave={(ins) =>
                     setInserts((cur) => (ins.uid ? cur.map((x) => (x.uid === ins.uid ? ins : x)) : [...cur, { ...ins, uid: ++uidSeq }]))

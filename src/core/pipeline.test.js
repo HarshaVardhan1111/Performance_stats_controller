@@ -174,3 +174,72 @@ describe('stability', () => {
     expect(out.getWorksheet('Test User One').getCell('C3').value.formula).toBe('B7/B10');
   });
 });
+
+describe('move whole processes', () => {
+  // Fixture: Alpha = rows 2-5, Beta = rows 6-8, then Usage %, Leave A, Leave B, Score.
+  const ALPHA = 2, BETA = 6;
+
+  it('swaps two processes in REF and every sheet; data, colour and formulas follow', async () => {
+    const wb = makeStatsBook();
+    const list = wb.getWorksheet('Sheet1');
+    list.getCell('A3').value = { formula: "SUM('Test User One'!B2:B5)" }; // Alpha only
+    list.getCell('A4').value = { formula: "SUM('Test User One'!B2:B8)" }; // all processes
+    const s = applyChanges(wb, { order: [{ block: BETA }, { block: ALPHA }] });
+    expect(s.blocksMoved).toBe(2);
+
+    const out = await roundTrip(wb);
+    for (const name of ['REF', 'Test User One', 'Test User Two']) {
+      expect(colA(out.getWorksheet(name), 2, 9)).toEqual([
+        'Beta Trend', 'Average orders', 'Error Cost $',
+        'Alpha Trend', 'Average orders', 'Internal Errors', 'Error Cost $', 'Usage %',
+      ]);
+      expect(out.getWorksheet(name).getCell('A2').fill.fgColor.argb).toBe('FF93C47D');
+    }
+    const one = out.getWorksheet('Test User One');
+    expect(one.getCell('B3').value).toBe(50); // Beta "Average orders" moved from row 7 to 3
+    expect(one.getCell('C6').value.formula).toBe('B3/B9'); // the cell moved 3 -> 6, B7 -> B3
+    expect(one.getCell('A1').value).toBe('10000001');
+    const sheet1 = out.getWorksheet('Sheet1');
+    expect(sheet1.getCell('A2').value.formula).toBe("'Test User One'!B3");
+    expect(sheet1.getCell('A3').value.formula).toBe("SUM('Test User One'!B5:B8)");
+    expect(sheet1.getCell('A4').value.formula).toBe("SUM('Test User One'!B2:B8)");
+  });
+
+  it('does nothing when the order is unchanged', () => {
+    const wb = makeStatsBook();
+    expect(applyChanges(wb, { order: [{ block: ALPHA }, { block: BETA }] }).blocksMoved).toBe(0);
+  });
+
+  it('places a new process between moved ones, and keeps a row insert inside its process', async () => {
+    const wb = makeStatsBook();
+    applyChanges(wb, {
+      inserts: [
+        { at: 7, labels: ['Inside Beta'], color: '#FFFFFF' },
+        { at: ALPHA, labels: ['Gamma Trend', 'Error Cost $'], color: '#ABCDEF' },
+      ],
+      order: [{ block: BETA }, { insert: 1 }, { block: ALPHA }],
+    });
+    const ref = (await roundTrip(wb)).getWorksheet('REF');
+    expect(colA(ref, 2, 12)).toEqual([
+      'Beta Trend', 'Inside Beta', 'Average orders', 'Error Cost $',
+      'Gamma Trend', 'Error Cost $',
+      'Alpha Trend', 'Average orders', 'Internal Errors', 'Error Cost $', 'Usage %',
+    ]);
+    expect(ref.getCell('A6').fill.fgColor.argb).toBe('FFABCDEF');
+  });
+
+  it('puts a new process at the end of the processes, above the summary rows', async () => {
+    const wb = makeStatsBook();
+    applyChanges(wb, {
+      inserts: [{ at: 9, labels: ['Last Trend'], color: '#FFFFFF' }],
+      order: [{ block: BETA }, { block: ALPHA }, { insert: 0 }],
+    });
+    const ref = (await roundTrip(wb)).getWorksheet('REF');
+    expect(colA(ref, 8, 10)).toEqual(['Error Cost $', 'Last Trend', 'Usage %']);
+  });
+
+  it('refuses an order that drops or repeats a process', () => {
+    expect(() => applyChanges(makeStatsBook(), { order: [{ block: BETA }] })).toThrow(/every process/);
+    expect(() => applyChanges(makeStatsBook(), { order: [{ block: BETA }, { block: BETA }] })).toThrow(/every process/);
+  });
+});

@@ -3,9 +3,10 @@ import Icon from './Icon.jsx';
 
 /** Sticky bottom bar: what will change + the Apply button + live progress. */
 export function ApplyBar({ counts, running, lastMessage, onApply, onReset }) {
-  const total = counts.inserts + counts.employees;
+  const total = counts.inserts + counts.employees + (counts.moves ? 1 : 0);
   const parts = [];
   if (counts.inserts) parts.push(`${counts.inserts} row block${counts.inserts === 1 ? '' : 's'}`);
+  if (counts.moves) parts.push(`${counts.moves} process${counts.moves === 1 ? '' : 'es'} moved`);
   if (counts.employees) parts.push(`${counts.employees} new sheet${counts.employees === 1 ? '' : 's'}`);
 
   return (
@@ -46,6 +47,7 @@ export function ResultCard({ result, onDownload, onDismiss }) {
   const s = result.summary;
   const lines = [];
   if (s.rowsAdded) lines.push(`${s.rowsAdded} row(s) inserted in every sheet${s.formulasUpdated ? `, ${s.formulasUpdated} formula(s) adjusted` : ''}`);
+  if (s.blocksMoved) lines.push(`${s.blocksMoved} process(es) moved in every sheet`);
   if (s.sheetsCreated.length) lines.push(`${s.sheetsCreated.length} new employee sheet(s) created`);
   return (
     <section className="card card--ok result" role="status">
@@ -58,6 +60,7 @@ export function ResultCard({ result, onDownload, onDismiss }) {
           {lines.map((l) => (
             <li key={l}>{l}</li>
           ))}
+          {s.rangesLeft > 0 && <li className="warn-text">{s.rangesLeft} formula range(s) cover several processes and were left as they are — please check them</li>}
           {s.employeesSkipped.length > 0 && <li className="warn-text">{s.employeesSkipped.length} employee(s) skipped (already had a sheet)</li>}
           {s.sheetsSkipped.length > 0 && <li className="warn-text">{s.sheetsSkipped.length} sheet(s) skipped because their rows differ from REF: {s.sheetsSkipped.join(', ')}</li>}
         </ul>
